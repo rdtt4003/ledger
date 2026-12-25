@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="manifest" href="manifest.json">
+<title>投资账本</title>
+<meta name="claude:search" content="手机上用的每日投资记账本。每天记录本金和当天赚亏，按日期查看列表和累计盈亏。">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+:root{color-scheme:light;--bg:#f2f2f7;--card:#fff;--ink:#000;--mute:#6c6c70;--line:#d1d1d6;--fill:#f2f2f7;--blue:#0071e3;--up:#d70015;--down:#1e7d34;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#000;--card:#1c1c1e;--ink:#fff;--mute:#98989f;--line:#38383a;--fill:#2c2c2e;--up:#ff453a;--down:#30d158}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#000;--card:#1c1c1e;--ink:#fff;--mute:#98989f;--line:#38383a;--fill:#2c2c2e;--up:#ff453a;--down:#30d158}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,"PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:520px;margin:auto;padding:16px}
+.sub{color:var(--mute);font-size:14px}.up{color:var(--up)}.down{color:var(--down)}
+.big{font-size:40px;font-weight:700}
+form{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:16px 0}
+input,select,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px;width:100%;min-width:0}
+.wide{grid-column:1/-1}
+button.main{background:var(--ink);color:var(--bg);font-weight:600}
+table{width:100%;border-collapse:collapse;background:var(--card);font-size:15px}
+th,td{padding:10px 6px;text-align:right;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+td button{width:auto;padding:2px 8px;font-size:13px}
+body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",sans-serif}
+.big{letter-spacing:-.02em;line-height:1.2;margin-bottom:12px}
+form{background:var(--card);border-radius:16px;padding:12px;margin:20px 0}
+input,select,button{border:0;border-radius:10px;background:var(--fill);min-height:44px;font-size:17px}
+button.main{background:var(--blue);color:#fff;border-radius:12px}
+button:active{opacity:.6}
+table{border-radius:16px;overflow:hidden}
+th{color:var(--mute);font-weight:500;font-size:13px}
+th,td{border-bottom:.5px solid var(--line)}
+tr:last-child td{border-bottom:0}
+td button{min-height:32px;background:none;color:var(--up);font-size:15px}
+main{padding-bottom:90px}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:.5px solid var(--line);padding:4px 8px calc(4px + env(safe-area-inset-bottom,0px))}
+nav button{background:none;color:var(--mute);font-size:15px}
+nav button[aria-current]{color:var(--blue);font-weight:600}
+</style>
+</head>
+<body>
+<main>
+<section id="p1">
+<div class="sub">目前总金额（元）</div><div class="big" id="sum"></div>
+<div class="sub">累计盈亏（元）</div><div class="big" id="total"></div>
+<form id="f">
+<input id="date" type="date" required class="wide" aria-label="日期">
+<input id="cap" type="number" step="any" min="0" inputmode="decimal" placeholder="本金" required class="wide">
+<select id="st" class="wide" aria-label="状态"><option>持仓</option><option>空仓</option></select>
+<select id="sign" aria-label="赚或亏"><option value="1">今天赚了</option><option value="-1">今天亏了</option></select>
+<input id="pl" type="number" step="any" min="0" inputmode="decimal" placeholder="金额（没有就不填）">
+<button class="main wide">保存</button>
+</form>
+<div id="msg" class="sub" role="status"></div>
+<table><thead><tr><th>日期</th><th>状态</th><th>本金</th><th>盈亏</th><th></th></tr></thead><tbody id="list"></tbody></table>
+</section>
+<section id="p2" hidden>
+<div class="big">目标清单</div>
+<form id="bf">
+<input id="bn" class="wide" placeholder="想买什么" required>
+<input id="ba" type="number" step="any" min="0" inputmode="decimal" placeholder="目标金额（元）" class="wide" required>
+<button class="main wide">添加</button>
+</form>
+<div id="bm" class="sub" role="status"></div>
+<div class="sub" id="bs"></div>
+<table><tbody id="bl"></tbody></table>
+<form onsubmit="return false">
+<textarea id="bk" class="wide" rows="3" style="font:inherit;border:0;border-radius:10px;background:var(--fill);color:var(--ink);padding:10px" placeholder="备份文字（恢复时粘贴到这里）"></textarea>
+<button type="button" id="exp">复制备份</button><button type="button" id="imp">覆盖恢复</button>
+</form>
+</section>
+</main>
+<nav><button id="t1" aria-current="page">账本</button><button id="t2">目标清单</button></nav>
+<script>
+const $=id=>document.getElementById(id),KEY='invest-daily';
+let days={},armed='';
+try{days=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(days));$('msg').textContent=''}catch(e){$('msg').textContent='保存失败，关闭页面后记录会丢失。'}};
+const money=n=>n.toLocaleString('zh-CN',{maximumFractionDigits:2});
+const signed=n=>`<span class="${n>0.004?'up':n<-0.004?'down':''}">${n>0.004?'+':''}${money(n)}</span>`;
+function render(){
+  const keys=Object.keys(days).sort().reverse();
+  $('total').innerHTML=signed(keys.reduce((s,k)=>s+days[k].pl,0));
+  $('sum').textContent=money(keys.length?days[keys[0]].cap+keys.reduce((s,k)=>s+days[k].pl,0):0);
+  $('list').innerHTML=keys.map(k=>`<tr><td>${k.slice(2)}</td><td>${days[k].st||'持仓'}</td><td>${money(days[k].cap)}</td><td>${signed(days[k].pl)}</td><td><button data-d="${k}">${armed===k?'确认':'删'}</button></td></tr>`).join('')||'<tr><td colspan="5" class="sub">还没有记录，填上今天的数字。</td></tr>';
+  if(keys[0]&&!$('cap').value){$('cap').value=days[keys[0]].cap;$('st').value=days[keys[0]].st||'持仓'}
+}
+$('f').onsubmit=e=>{e.preventDefault();days[$('date').value]={st:$('st').value,cap:+$('cap').value,pl:+$('sign').value*$('pl').value};$('pl').value='';save();render()};
+$('list').onclick=e=>{const d=e.target.dataset.d;if(!d)return;if(armed===d){delete days[d];armed='';save()}else armed=d;render()};
+const now=new Date();$('date').value=new Date(now-now.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+render();
+let buys=[],sure=0;
+try{buys=JSON.parse(localStorage.getItem('invest-buys'))||[]}catch(e){}
+const esc=s=>s.replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const keep=()=>{try{localStorage.setItem('invest-buys',JSON.stringify(buys));$('bm').textContent=''}catch(e){$('bm').textContent='保存失败，关闭页面后记录会丢失。'}};
+function list(){
+  $('bs').textContent=`已完成 ${buys.filter(b=>b.ok).length}/${buys.length}，未完成合计 ${money(buys.reduce((s,b)=>s+(b.ok?0:b.a),0))} 元`;
+  $('bl').innerHTML=[...buys].sort((x,y)=>!!x.ok-!!y.ok||y.id-x.id).map(b=>`<tr><td><button data-ok="${b.id}" aria-label="完成" aria-pressed="${!!b.ok}">${b.ok?'✅':'⭕️'}</button> ${b.ok?'<s class="sub">'+esc(b.n)+'</s>':esc(b.n)}</td><td>${money(b.a)}</td><td><button data-b="${b.id}">${sure==b.id?'确认':'删'}</button></td></tr>`).join('')||'<tr><td class="sub">还没有目标，先添加一个。</td></tr>';
+}
+$('bf').onsubmit=e=>{e.preventDefault();const n=$('bn').value.trim();if(!n)return;buys.push({id:Date.now(),n,a:+$('ba').value});$('bn').value=$('ba').value='';keep();list()};
+$('bl').onclick=e=>{const ok=e.target.dataset.ok;if(ok){const g=buys.find(b=>b.id==ok);g.ok=!g.ok;keep();list();return}const id=e.target.dataset.b;if(!id)return;if(sure==id){buys=buys.filter(b=>b.id!=id);sure=0;keep()}else sure=id;list()};
+const tab=n=>{[1,2].forEach(i=>{$('p'+i).hidden=i!==n;$('t'+i).toggleAttribute('aria-current',i===n)});scrollTo(0,0)};
+$('t1').onclick=()=>tab(1);$('t2').onclick=()=>tab(2);
+list();
+const K=['invest-daily','invest-buys'];
+$('exp').onclick=()=>{$('bk').value=JSON.stringify(K.map(k=>localStorage.getItem(k)));$('bk').select();navigator.clipboard?.writeText($('bk').value).then(()=>$('exp').textContent='已复制',()=>$('exp').textContent='请长按复制')};
+$('imp').onclick=()=>{if($('imp').textContent!=='确认覆盖'){$('imp').textContent='确认覆盖';return}
+try{const v=JSON.parse($('bk').value);const [d,b]=v.map(x=>JSON.parse(x||'null'));if(v.length!==2||(d&&typeof d!=='object')||(b&&!Array.isArray(b)))throw 0;K.forEach((k,i)=>v[i]?localStorage.setItem(k,v[i]):localStorage.removeItem(k));location.reload()}catch(e){$('imp').textContent='备份格式不对'}};
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
